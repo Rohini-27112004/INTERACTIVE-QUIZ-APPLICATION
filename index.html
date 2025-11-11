@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Interactive Quiz App — Single File</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#7c5cff;--muted:#9aa4b2;--success:#16a34a;--danger:#ef4444}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial;background:linear-gradient(180deg,#071029 0%, #07172a 60%);color:#e6eef8;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:32px}
+    .app{width:920px;max-width:96vw;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:14px;padding:26px;box-shadow:0 10px 30px rgba(2,6,23,0.6);border:1px solid rgba(255,255,255,0.03)}
+    header{display:flex;align-items:center;gap:16px}
+    .logo{width:56px;height:56px;border-radius:10px;background:linear-gradient(135deg,var(--accent),#4fd1c5);display:grid;place-items:center;font-weight:700;color:#041027}
+    h1{margin:0;font-size:20px}
+    p.lead{margin:4px 0 0;color:var(--muted);font-size:13px}
+
+    .main{display:grid;grid-template-columns:360px 1fr;gap:18px;margin-top:22px}
+    .panel{background:rgba(255,255,255,0.02);padding:18px;border-radius:12px}
+    .left{min-height:320px}
+
+    .meta{display:flex;flex-direction:column;gap:10px}
+    .stat{display:flex;justify-content:space-between;align-items:center}
+    .stat b{font-size:18px}
+    .progress{height:10px;background:rgba(255,255,255,0.03);border-radius:999px;overflow:hidden}
+    .progress > i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),#4fd1c5);width:0%;transition:width .5s ease}
+
+    .controls{display:flex;gap:8px;margin-top:12px}
+    button{background:transparent;color:inherit;border:1px solid rgba(255,255,255,0.06);padding:10px 12px;border-radius:8px;cursor:pointer}
+    button.primary{background:var(--accent);color:#041027;border:none;box-shadow:0 6px 18px rgba(124,92,255,0.12)}
+    button.ghost{background:transparent}
+    .small{padding:6px 8px;font-size:13px}
+
+    /* quiz area */
+    .question-card{display:flex;flex-direction:column;gap:12px}
+    .qtop{display:flex;justify-content:space-between;align-items:center}
+    .qtext{font-size:18px}
+    .answers{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .answer{background:rgba(255,255,255,0.02);padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,0.02);cursor:pointer;transition:transform .12s ease,box-shadow .12s ease}
+    .answer:hover{transform:translateY(-4px);box-shadow:0 8px 20px rgba(2,6,23,0.5)}
+    .answer.correct{outline:3px solid rgba(22,163,74,0.12);background:linear-gradient(90deg, rgba(22,163,74,0.12), rgba(22,163,74,0.04));}
+    .answer.wrong{outline:3px solid rgba(239,68,68,0.12);background:linear-gradient(90deg, rgba(239,68,68,0.08), rgba(239,68,68,0.02));}
+    .muted{color:var(--muted);font-size:13px}
+
+    footer.results{display:flex;justify-content:space-between;align-items:center;margin-top:16px}
+    .bigscore{font-size:36px;font-weight:700}
+
+    .loadbox{margin-top:12px;display:flex;gap:8px;align-items:center}
+    input[type=file]{display:none}
+    .json-area{width:100%;height:120px;background:rgba(255,255,255,0.02);border-radius:8px;padding:10px;color:var(--muted);font-family:ui-monospace, SFMono-Regular,Menlo,monospace;font-size:13px;resize:vertical}
+
+    /* Responsive */
+    @media (max-width:880px){.main{grid-template-columns:1fr;}.left{order:2}}
+  </style>
+</head>
+<body>
+  <div class="app" role="application" aria-labelledby="app-title">
+    <header>
+      <div class="logo">QZ</div>
+      <div>
+        <h1 id="app-title">Interactive Quiz App</h1>
+        <p class="lead">Instant feedback • Live scoring • Dynamic question loading</p>
+      </div>
+    </header>
+
+    <section class="main" aria-live="polite">
+      <aside class="panel left" aria-label="controls and stats">
+        <div class="meta">
+          <div class="stat"><span>Question</span><b id="counter">0 / 0</b></div>
+          <div class="stat"><span>Score</span><b id="score">0</b></div>
+          <div class="stat"><span>Streak</span><b id="streak">0</b></div>
+          <div class="progress" aria-hidden="true"><i id="progressbar"></i></div>
+
+          <div class="controls">
+            <button id="startBtn" class="primary">Start Quiz</button>
+            <button id="resetBtn" class="small ghost">Reset</button>
+          </div>
+
+          <div class="loadbox">
+            <label for="fileInput" style="cursor:pointer">Upload JSON</label>
+            <input id="fileInput" type="file" accept="application/json">
+            <button id="pasteBtn" class="small">Paste JSON</button>
+          </div>
+
+          <div style="margin-top:12px">
+            <div class="muted">Or use the default question set — edit or upload your own. JSON format: [{"question":"...","choices":[...],"answer":1, "explanation":"..."}, ...]</div>
+          </div>
+        </div>
+
+      </aside>
+
+      <main class="panel" id="quizPanel" aria-label="quiz area">
+        <div class="question-card" id="card">
+          <div class="qtop">
+            <div class="qtext" id="qText">Press "Start Quiz" to begin.</div>
+            <div class="muted" id="qType"></div>
+          </div>
+
+          <div class="answers" id="answers"></div>
+
+          <footer class="results" id="footer">
+            <div class="muted" id="feedback">Good luck!</div>
+            <div>
+              <button id="nextBtn" class="small">Next</button>
+            </div>
+          </footer>
+        </div>
+
+        <div style="margin-top:12px">
+          <textarea id="jsonArea" class="json-area" placeholder='Paste JSON here then click "Load JSON" (or press Ctrl+Enter)'></textarea>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button id="loadJsonBtn" class="small">Load JSON</button>
+            <button id="shuffleBtn" class="small">Shuffle Questions</button>
+            <button id="exportBtn" class="small">Export Current Set</button>
+          </div>
+        </div>
+      </main>
+    </section>
+  </div>
+
+<script>
+// ---------- SAMPLE QUESTIONS (can be replaced by upload or paste) ----------
+const DEFAULT_QUESTIONS = [
+  {question:"Which language runs in a web browser?", choices:["Java","C","Python","JavaScript"], answer:3, explanation:"JavaScript is the programming language that runs in browsers."},
+  {question:"What does CSS stand for?", choices:["Central Style Sheets","Cascading Style Sheets","Cascading Simple Sheets","Creative Style System"], answer:1, explanation:"CSS = Cascading Style Sheets."},
+  {question:"Which HTML tag is used for the largest heading?", choices:["<head>","<h6>","<h1>","<header>"], answer:2, explanation:"<h1> is the largest heading element."},
+  {question:"What is the correct way to write a JavaScript function?", choices:["function = myFunc()","function myFunc()","func myFunc()","def myFunc()"], answer:1, explanation:"function myFunc() is the correct syntax."},
+  {question:"Which of these is NOT a JavaScript framework?", choices:["React","Angular","Django","Vue"], answer:2, explanation:"Django is a Python web framework."}
+];
+
+// ---------- APPLICATION STATE ----------
+let questions = [];
+let currentIndex = 0;
+let score = 0;
+let streak = 0;
+let answered = false;
+let totalQuestions = 0;
+
+// ---------- UI ELEMENTS ----------
+const qText = document.getElementById('qText');
+const answersEl = document.getElementById('answers');
+const counterEl = document.getElementById('counter');
+const scoreEl = document.getElementById('score');
+const streakEl = document.getElementById('streak');
+const progressBar = document.getElementById('progressbar');
+const startBtn = document.getElementById('startBtn');
+const nextBtn = document.getElementById('nextBtn');
+const resetBtn = document.getElementById('resetBtn');
+const feedbackEl = document.getElementById('feedback');
+const qTypeEl = document.getElementById('qType');
+const jsonArea = document.getElementById('jsonArea');
+const loadJsonBtn = document.getElementById('loadJsonBtn');
+const shuffleBtn = document.getElementById('shuffleBtn');
+const exportBtn = document.getElementById('exportBtn');
+const fileInput = document.getElementById('fileInput');
+const pasteBtn = document.getElementById('pasteBtn');
+
+// ---------- HELPERS ----------
+function shuffle(arr){
+  for(let i=arr.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]];
+  }
+}
+function formatPercent(n){return Math.max(0,Math.min(100,Math.round(n)))+'%'}
+
+// ---------- RENDERING ----------
+function render(){
+  totalQuestions = questions.length;
+  counterEl.textContent = `${currentIndex+1} / ${totalQuestions}`;
+  scoreEl.textContent = score;
+  streakEl.textContent = streak;
+  progressBar.style.width = formatPercent(((currentIndex)/Math.max(1,totalQuestions))*100);
+
+  if(currentIndex >= totalQuestions){
+    // finished
+    qText.textContent = `Quiz complete — your score: ${score} / ${totalQuestions}`;
+    answersEl.innerHTML = `<div style="grid-column:1/-1"><b class="bigscore">${score} / ${totalQuestions}</b><div class='muted' style='margin-top:8px'>Click Reset to play again or load a new question set.</div></div>`;
+    feedbackEl.textContent = `Final accuracy: ${formatPercent((score/Math.max(1,totalQuestions))*100)}`;
+    nextBtn.disabled = true;
+    return;
+  }
+
+  const cur = questions[currentIndex];
+  qText.innerHTML = cur.question;
+  qTypeEl.textContent = cur.explanation ? 'Review available' : '';
+
+  answersEl.innerHTML = '';
+  cur.choices.forEach((c,i)=>{
+    const btn = document.createElement('button');
+    btn.className='answer';
+    btn.setAttribute('data-index', i);
+    btn.innerHTML = `<div style='font-weight:600'>${String.fromCharCode(65+i)}.</div><div style='margin-top:6px;color:var(--muted)'>${c}</div>`;
+    btn.addEventListener('click', onAnswer);
+    answersEl.appendChild(btn);
+  });
+
+  feedbackEl.textContent = 'Choose an answer — you will get instant feedback.';
+  nextBtn.disabled = true;
+  answered = false;
+}
+
+// ---------- RESPONSES ----------
+function onAnswer(e){
+  if(answered) return;
+  answered = true;
+  const idx = Number(e.currentTarget.dataset.index);
+  const cur = questions[currentIndex];
+
+  // mark buttons
+  const buttons = [...answersEl.querySelectorAll('.answer')];
+  buttons.forEach((b)=>{
+    const bi = Number(b.dataset.index);
+    if(bi === cur.answer) b.classList.add('correct');
+    if(bi === idx && bi !== cur.answer) b.classList.add('wrong');
+    b.disabled = true;
+  });
+
+  if(idx === cur.answer){
+    score += 1;
+    streak += 1;
+    feedbackEl.textContent = `Correct! ${cur.explanation || ''}`;
+  } else {
+    // penalty: reset streak
+    streak = 0;
+    feedbackEl.textContent = `Wrong — the correct answer is ${String.fromCharCode(65+cur.answer)}. ${cur.explanation || ''}`;
+  }
+  scoreEl.textContent = score;
+  streakEl.textContent = streak;
+  nextBtn.disabled = false;
+}
+
+// ---------- CONTROLS ----------
+startBtn.addEventListener('click', ()=>{
+  if(questions.length === 0){
+    // load default
+    questions = DEFAULT_QUESTIONS.map(q=>Object.assign({},q));
+  }
+  currentIndex = 0; score = 0; streak = 0;
+  shuffle(questions);
+  render();
+});
+
+nextBtn.addEventListener('click', ()=>{
+  if(!answered){
+    // treat as skip
+    feedbackEl.textContent = 'Skipped — no points awarded.';
+  }
+  currentIndex += 1;
+  render();
+});
+
+resetBtn.addEventListener('click', ()=>{
+  questions = [];
+  currentIndex = 0; score = 0; streak = 0; answered=false;
+  qText.textContent = 'Press "Start Quiz" to begin.';
+  answersEl.innerHTML='';
+  counterEl.textContent = '0 / 0';
+  scoreEl.textContent='0';
+  streakEl.textContent='0';
+  progressBar.style.width='0%';
+  nextBtn.disabled=false;
+  feedbackEl.textContent='Good luck!';
+});
+
+// JSON load (paste or file)
+loadJsonBtn.addEventListener('click', ()=>{
+  const raw = jsonArea.value.trim();
+  if(!raw) return alert('Paste JSON into the box first.');
+  try{
+    const parsed = JSON.parse(raw);
+    validateAndSet(parsed);
+  }catch(err){alert('Invalid JSON — please check the structure.');}
+});
+
+pasteBtn.addEventListener('click', async ()=>{
+  try{
+    const txt = await navigator.clipboard.readText();
+    jsonArea.value = txt;
+    alert('Pasted clipboard contents into the JSON area. Click Load JSON to import.');
+  }catch(_){alert('Unable to read clipboard — paste manually.')}
+});
+
+fileInput.addEventListener('change',(ev)=>{
+  const f = ev.target.files[0];
+  if(!f) return;
+  const reader = new FileReader();
+  reader.onload = ()=>{
+    try{ const parsed = JSON.parse(reader.result); validateAndSet(parsed);}catch(e){alert('Invalid JSON file.');}
+  };
+  reader.readAsText(f);
+});
+
+shuffleBtn.addEventListener('click', ()=>{ if(questions.length>1){shuffle(questions); currentIndex=0; render();}});
+
+exportBtn.addEventListener('click', ()=>{
+  const blob = new Blob([JSON.stringify(questions, null, 2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download='quiz-questions.json'; a.click(); URL.revokeObjectURL(url);
+});
+
+function validateAndSet(arr){
+  if(!Array.isArray(arr) || arr.length===0) return alert('JSON must be an array of questions.');
+  // minimal validation
+  for(let i=0;i<arr.length;i++){
+    const q=arr[i];
+    if(typeof q.question !== 'string' || !Array.isArray(q.choices) || typeof q.answer !== 'number') return alert('Each item must have question(string), choices(array), and answer(number).');
+  }
+  questions = arr.map((q)=>({question:q.question,choices:q.choices,answer:q.answer,explanation:q.explanation||''}));
+  currentIndex = 0; score = 0; streak = 0;
+  alert('Loaded ' + questions.length + ' questions. Click Start Quiz to begin.');
+  render();
+}
+
+// keyboard accessibility: 1-4 keys pick answers, Enter for next
+window.addEventListener('keydown',(e)=>{
+  const keys = ['1','2','3','4','5','6'];
+  if(keys.includes(e.key) && document.activeElement.tagName !== 'TEXTAREA'){
+    const idx = Number(e.key)-1;
+    const btn = answersEl.querySelector(`[data-index='${idx}']`);
+    if(btn) btn.click();
+  }
+  if(e.key === 'Enter'){
+    const nxt = document.activeElement;
+    // if answer picked, go next
+    if(!nextBtn.disabled) nextBtn.click();
+  }
+  if(e.ctrlKey && e.key === 'Enter' && document.activeElement === jsonArea){
+    loadJsonBtn.click();
+  }
+});
+
+// initial render
+questions = []; // start empty (user may load own set)
+render();
+</script>
+</body>
+</html>
